@@ -48,30 +48,6 @@ all_files <- list.files("merge_result_table_sklearn/", pattern = ".csv", full.na
 # Split the files into chunks
 file_chunks <- split(all_files, ceiling(seq_along(all_files) / chunk_size))
 
-convert_table_format <- function(table) {
-  # Make sure first col is sample name
-  cols <- colnames(table)
-  # First col is always sample_name
-  match_first_col <- cols[1] == "sample_name"
-  if (!match_first_col) {
-    stop("First column is not sample_name, wrong naming or missed somewhere")
-  }
-  relevant_cols <- c("sample_name", "y",  "phat", "method_name", "dataset", "fold")
-  contains_relevant_cols <- cols %in% relevant_cols
-  if(!all(contains_relevant_cols)) {
-    warning("\nResult table might not contain all relevant columns\n")
-    table <- table[, relevant_cols]
-  }
-
-  # Also check if has right column types
-  bv <- c(1, 0)
-  is_binary_y <- all(is.element(table$y, bv))
-  if (!is_binary_y) {
-    message("\nConverting y to binary output\n")
-    table$y <- ifelse(table$y == "yes", 1, 0)
-  }
-  return(table)
-}
 
 # Process each chunk
 merged_chunks <- lapply(file_chunks, function(chunk) {
