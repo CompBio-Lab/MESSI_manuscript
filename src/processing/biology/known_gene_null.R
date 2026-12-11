@@ -25,7 +25,11 @@
 # Outputs: data/processed/biology/ranked_genes.rds                  (gene scores, all methods)
 #          data/processed/biology/null/null_results.csv             (per method x dataset)
 #          data/processed/biology/null/null_cancer_summary.csv      (per method, 21 cancer datasets)
-# Run:     Rscript src/processing/biology/known_gene_null.R   (about 10 minutes on 12 workers)
+# Cache:   data/cache/known_gene_null/<key>/ holds a copy of the three outputs. The key is a hash of the inputs
+#          above, the msigdbr version and the null settings (NULL_VERSION, seed, B, tolerance). If the cache
+#          has the outputs for the current key, they are copied back and nothing is recomputed.
+#          Set MESSI_NO_CACHE=1 to recompute anyway; increase NULL_VERSION when the computation changes.
+# Run:     Rscript src/processing/biology/known_gene_null.R   (about 7-10 minutes on 12 workers; seconds when cached)
 # ==============================================================================
 ROOT <- here::here()
 source(file.path(ROOT, "src/common/paths.R"))   # KNOWN_GENE_SETS
@@ -46,6 +50,31 @@ suppressPackageStartupMessages({
 dir.create(OUT, recursive = TRUE, showWarnings = FALSE)
 T0 <- Sys.time()
 msg <- function(...) cat(sprintf("[%6.1f min] ", as.numeric(difftime(Sys.time(), T0, units = "mins"))), ..., "\n", sep = "")
+
+# ------------------------------------------------------------------ cache
+NULL_VERSION <- 1L
+CACHE_INPUTS <- c(
+  file.path(STAGE, c("bulk.csv", "multimodal.csv", "cov_feat.csv", "htx_feat.csv")),
+  file.path(KNOWN_GENE_SETS, c("NCG_cancerdrivers_annotation_supporting_evidence.tsv",
+                               "OT-MONDO_0005016-DKD-associated-targets-10_2_2026-v26_09.tsv", "sfari_autism.csv")),
+  Sys.glob(file.path(KNOWN_GENE_SETS, "OT-MONDO_0100096-COVID19-*.tsv"))[1],
+  file.path(ROOT, "data/processed/biology_validation/known_gene_discrimination.csv"),
+  file.path(ROOT, "data/processed/single_cell/sc_known_gene_discrimination.csv"))
+CACHE_OUTPUTS <- c(file.path(BIO, "ranked_genes.rds"),
+                   file.path(OUT, c("null_results.csv", "null_cancer_summary.csv")))
+stopifnot("an input of the null is missing" = all(file.exists(CACHE_INPUTS)))
+cache_key <- digest::digest(c(
+  unname(vapply(CACHE_INPUTS, digest::digest, "", algo = "sha256", file = TRUE)),
+  as.character(packageVersion("msigdbr")),
+  paste(NULL_VERSION, SEED, B_NONCANCER, B_CANCER, B_SENS, TOL, paste(TREES, collapse = ","))), algo = "sha256")
+CACHE <- file.path(ROOT, "data/cache/known_gene_null", substr(cache_key, 1, 16))
+if (!identical(Sys.getenv("MESSI_NO_CACHE"), "1") && all(file.exists(file.path(CACHE, basename(CACHE_OUTPUTS))))) {
+  stopifnot(file.copy(file.path(CACHE, basename(CACHE_OUTPUTS)), CACHE_OUTPUTS, overwrite = TRUE, copy.date = TRUE))
+  msg("cache hit (", basename(CACHE), "): restored ", paste(basename(CACHE_OUTPUTS), collapse = ", "),
+      "; set MESSI_NO_CACHE=1 to recompute")
+  quit(save = "no", status = 0)
+}
+msg("cache miss (", basename(CACHE), "): computing the permutation null")
 
 # ------------------------------------------------------------------ gene sets
 CANCER_DS <- c("tcga-acc","tcga-blca","tcga-brca","tcga-esca","tcga-kich","tcga-kirc","tcga-meso","tcga-skcm",
@@ -310,4 +339,7 @@ out <- out[, .(disease, dataset, method, in_main_family, family_size, R, N, auro
 ordd <- c("autism", "DKD", "rejection", "covid", "cancer")
 out[, ordr := match(disease, ordd)]; setorder(out, ordr, dataset, -auroc); out[, ordr := NULL]
 fwrite(out, file.path(OUT, "null_results.csv"))
+dir.create(CACHE, recursive = TRUE, showWarnings = FALSE)
+stopifnot(file.copy(CACHE_OUTPUTS, CACHE, overwrite = TRUE, copy.date = TRUE))
+msg("saved to cache (", basename(CACHE), ")")
 msg("done; total ", round(as.numeric(difftime(Sys.time(), T0, units = "mins")), 1), " min")
