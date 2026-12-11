@@ -44,10 +44,10 @@ if [ "${1:-all}" != "figures" ]; then
   run $P/cost/extract_trace_records.R
   run $P/cost/sklearn_trace_cost.py
   run $P/cost/cost_tables.R
-  # Simulation (data/raw/simulation/dec2026/{no_sklearn,sklearn_only}: 144 datasets = 48 settings x 3 replicates);
-  run $P/simulation/metrics_non_sklearn.py
+  # Simulation (data/raw/simulation/dec2026/{no_sklearn,sklearn_only}: 144 datasets = 48 settings x 3 replicates).
+  run $P/simulation/metrics_non_sklearn.R
   run $P/simulation/audit_sklearn_delivery.py
-  run $P/simulation/metrics_all.py
+  run $P/simulation/metrics_all.R
   run $P/simulation/mean_sd_by_setting.R
   # Raw versus PCA50, cohort sensitivity
   run $P/pca50/extract_pca50_predictions.py

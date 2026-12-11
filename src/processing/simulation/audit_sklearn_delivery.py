@@ -3,7 +3,7 @@
 Run: python src/processing/simulation/audit_sklearn_delivery.py   (from any working directory)
 Reads data/raw/simulation/dec2026/{no_sklearn,sklearn_only} (December run folders) and
 data/processed/simulation_multiseed_no_sklearn/{tables/dataset_inventory.csv,input_provenance.json}
-(metrics_non_sklearn.py). Writes sim_*.csv/json to data/processed/delivery_audit/; recorded source paths
+(metrics_non_sklearn.R). Writes sim_*.csv/json to data/processed/delivery_audit/; recorded source paths
 are repository-relative. The sklearn runs must use the same labels and CV partitions as the non-sklearn runs.
 """
 import csv
