@@ -15,6 +15,7 @@ The code has two layers:
   - here, ggrepel, ggh4x, ggtext, scales, png, survival, viridisLite
   - msigdbr, AnnotationDbi, org.Hs.eg.db, illuminaHumanv4.db
 
+- Python >= 3.11 
 
 ## Data
 
@@ -22,12 +23,42 @@ Input data are on Zenodo: [10.5281/zenodo.23965904](https://doi.org/10.5281/zeno
 
 ```
 data/raw/
-  final_classification_results/{bulk,multimodal,covid_only,htx_only,pca50-all-data}/copied_results_*/   original pipeline runs
-  final_survival_results/copied_results_*/                                                          survival run
-  real_data_all_sklearn_only.tar.gz, real_data_all_sklearn_only_pca.tar.gz                           scikit-learn re-runs (real data, PCA50)
-  new_sim_results/{new_sim_no_sklearn,new_sim_sklearn_only}/                                         simulation: 144 datasets x 3 replicates
-  known_gene_sets/                                                                                   known disease genes
+  real/oct2026/{bulk,multimodal,covid_only,htx_only}/    October 2026: original pipeline runs, all methods. Each folder holds
+                                                         all_feature_selection_results.csv, all_langs-result.csv,
+                                                         execution_trace.txt, metrics.csv, parsed_metadata.csv
+
+  real/dec2026/sklearn_only/                             December 2026: scikit-learn re-run on the real data
+    real_data_all_sklearn_only.tar.gz                      Random Forest / XGBoost re-run, Logistic / MLP full-data tasks
+    real_data_all_sklearn_only_pca.tar.gz                  PCA50 variant of the four scikit-learn methods
+
+  simulation/dec2026/no_sklearn/<run>/                   December 2026: simulation, 144 datasets (48 settings x 3 replicates),
+  simulation/dec2026/sklearn_only/<run>/                   Nextflow run folders of the non-scikit-learn and scikit-learn methods
+  survival/oct2026_momix/                                October 2026: survival run (all_langs-result.csv, metrics_summary.csv,
+                                                         execution_trace.txt, parsed_metadata.csv)
+  reference_known_gene_sets/                             known disease-gene sets (NCG, Open Targets, SFARI)
 ```
+
+Every location is defined once, in `src/common/paths.R` (R) and `src/common/paths.py` (Python); the scripts use these constants.
+
+
+### Raw inputs per processing step
+
+| Step (`src/processing/`) | Raw inputs (`data/raw/`) |
+|---|---|
+| `benchmark/submitted_benchmark_stats.R`, `benchmark/submitted_integration_gain.R` | `real/oct2026/{bulk,multimodal}/{all_langs-result,metrics}.csv` |
+| `cost/process_cost.R` | `real/oct2026/{bulk,multimodal}/{execution_trace.txt,parsed_metadata.csv,all_langs-result.csv}` |
+| `audit/real_audit.py` (then `benchmark/prepare_real_predictions.py` reads the sources it records) | `real/dec2026/sklearn_only/real_data_all_sklearn_only.tar.gz`, `real/oct2026/*/{all_langs-result,all_feature_selection_results}.csv` |
+| `cost/extract_trace_records.R` | `real/dec2026/sklearn_only/real_data_all_sklearn_only.tar.gz` (execution trace) |
+| `cohort/audit_prediction_ids.py` | `real/oct2026/bulk/all_langs-result.csv` |
+| `simulation/metrics_non_sklearn.py` | `simulation/dec2026/no_sklearn/` |
+| `simulation/audit_sklearn_delivery.py`, `simulation/metrics_all.py` | `simulation/dec2026/{no_sklearn,sklearn_only}/` |
+| `simulation/raw_data_receipt.py` | all of `data/raw/` (inventory); `real/dec2026/sklearn_only/*.tar.gz` |
+| `benchmark/real_prediction_stats.R`, `cost/sklearn_trace_cost.py`, `cost/cost_tables.R`, `simulation/mean_sd_by_setting.R`, `pca50/pca50_comparison.R`, `cohort/cohort_sensitivity.R`, `single_cell/single_cell_metrics.R`, `biology/biology_report.R` | none (`data/processed/` only) |
+| `biology/known_genes_bulk.R` | `real/oct2026/{bulk,multimodal}/all_feature_selection_results.csv`, `reference_known_gene_sets/` |
+| `biology/known_genes_single_cell.R` | `real/oct2026/{covid_only,htx_only}/all_feature_selection_results.csv`, `reference_known_gene_sets/` |
+| `biology/stage_feature_weights.py` | `real/oct2026/*/all_feature_selection_results.csv`, `real/dec2026/sklearn_only/real_data_all_sklearn_only.tar.gz` |
+| `biology/known_gene_null.R` | `reference_known_gene_sets/` |
+| `survival/survival_metrics.R` | `survival/oct2026_momix/{all_langs-result,metrics_summary}.csv` |
 
 The repository tracks these small inputs in `assets/`:
 
@@ -44,6 +75,13 @@ From the repository root:
 ```bash
 bash scripts/run_all.sh            # processing + all figures (about 7 minutes; = make all)
 bash scripts/run_all.sh figures    # figures only, from existing data/processed (about 1 minute; = make figures)
+```
+
+Or run with make:
+
+```bash
+make all                           # Same as running bash scripts/run_all.sh
+make rebuild                       # Clean existing figures and rebuild all figures
 ```
 
 - Figures go to `results/figures/main/` and `results/figures/supp/`, as PDF plus a 4200-px-wide PNG. The PNGs are rendered from the PDFs by `scripts/pdf_to_png.py`.
@@ -74,7 +112,7 @@ bash scripts/run_all.sh figures    # figures only, from existing data/processed 
 
 ## Directories
 
-- `src/common/`: shared helpers (house theme, method labels, statistics utilities, `save_figure()`).
+- `src/common/`: shared helpers (raw-data locations in `paths.R` / `paths.py`, house theme, method labels, statistics utilities, `save_figure()`).
 - `src/processing/`: processing steps.
 - `src/fig*/`, `src/supp/`: one script per figure.
 - `scripts/`: `run_all.sh`, `pdf_to_png.py`; `Makefile` wraps `run_all.sh`.
