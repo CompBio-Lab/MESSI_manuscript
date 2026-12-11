@@ -15,18 +15,16 @@ suppressPackageStartupMessages({
   library(purrr)
   library(readr)
 })
+source(here::here("src/common/paths.R"))   # REAL_OCT, real_oct()
 
 # ------------------------------------------------------------------ run discovery
-#' All pipeline run directories under data/raw (one per samplesheet, e.g. bulk +
-#' multimodal). New runs dropped in as copied_results_* are picked up automatically.
-messi_runs <- function(raw_dir = here::here("data/raw")) {
-  # bulk + multimodal runs; data was moved into final_classification_results/ so look there
-  # too (not covid/htx/sim/pca50 — those are handled by their own figure scripts).
-  dirs <- c(list.dirs(raw_dir, recursive = FALSE),
-            Sys.glob(file.path(raw_dir, "final_classification_results", "bulk", "copied_results_*")),
-            Sys.glob(file.path(raw_dir, "final_classification_results", "multimodal", "copied_results_*")))
-  dirs <- dirs[dir.exists(dirs) & grepl("^copied_results_", basename(dirs))]
-  sort(unique(dirs))
+#' The October bulk and multimodal run folders (data/raw/real/oct2026/{bulk,multimodal}); the
+#' single-cell collections (covid_only, htx_only) are read by their own scripts.
+messi_runs <- function() {
+  dirs <- real_oct(c("bulk", "multimodal"))
+  missing <- dirs[!dir.exists(dirs)]
+  if (length(missing)) stop("messi_runs: missing run folder(s): ", paste(missing, collapse = ", "))
+  dirs
 }
 
 #' Read and row-bind one filename across all runs (disjoint datasets per run).
