@@ -1,86 +1,120 @@
 # MESSI manuscript: analysis and figure code
 
-Code that turns the output of the [MESSI Nextflow pipeline](https://github.com/CompBio-Lab/MESSI-pipeline) into the derived tables and figures of the MESSI manuscript. Manuscript text is not in this repository.
+This repository turns the outputs of the [MESSI Nextflow pipeline](https://github.com/CompBio-Lab/MESSI-pipeline) into the derived tables and figures of the MESSI manuscript.
+
+The code has two layers:
+
+1. **Processing.** `src/processing/` reads `data/raw/` and writes derived tables to `data/processed/`.
+2. **Figures.** Each figure has its own script. It reads only `data/processed/` (and `assets/`), sources only `src/common/`, and writes one PDF to `results/figures/`.
 
 ## Requirements
 
-- R 4.3.3. Packages used: ggplot2 4.0.0, patchwork 1.3.0, cowplot 1.1.3, dplyr 1.1.4, tidyr 1.3.1, readr 2.1.5, stringr, tibble, purrr, here 1.0.1, ggrepel 0.9.5, survival 3.8-3, data.table 1.15.4, svglite 2.1.3, png 0.1-8, msigdbr 10.0.1, msigdbdf, AnnotationDbi 1.64.1, org.Hs.eg.db 3.18.0, illuminaHumanv4.db 1.26.0.
-- GNU make and bash. The chain was run on Windows with Git Bash.
+- R 4.3.3, with these packages:
+  - ggplot2 4.0.0, patchwork 1.3.0, cowplot
+  - dplyr, tidyr, readr, stringr, tibble, purrr, data.table
+  - here, ggrepel, ggh4x, ggtext, scales, png, survival, viridisLite
+  - msigdbr, AnnotationDbi, org.Hs.eg.db, illuminaHumanv4.db
+
+- Python >= 3.11 
 
 ## Data
 
-Input data are on Zenodo: [10.5281/zenodo.23965904](https://doi.org/10.5281/zenodo.23965904) (version used for the manuscript). The concept DOI [10.5281/zenodo.18842127](https://doi.org/10.5281/zenodo.18842127) resolves to the latest version. Nothing under `data/raw/` or `data/processed/` is tracked.
-
-Unpack the archives so that `data/raw/` has the layout below:
-
-```bash
-unzip final_pipeline_classification_results.zip -d data/raw
-unzip final_pipeline_survival_results.zip -d data/raw
-unzip known_gene_sets.zip      # run from the repository root
-```
+Input data are on Zenodo: [10.5281/zenodo.23965904](https://doi.org/10.5281/zenodo.23965904). Unpack them so that `data/raw/` has this layout:
 
 ```
 data/raw/
-  final_classification_results/{bulk,multimodal,covid_only,htx_only,pca50-all-data,simulated}/copied_results_*/
-  final_survival_results/copied_results_*/
-  known_gene_sets/
+  real/oct2026/{bulk,multimodal,covid_only,htx_only}/    October 2026: original pipeline runs, all methods. Each folder holds
+                                                         all_feature_selection_results.csv, all_langs-result.csv,
+                                                         execution_trace.txt, metrics.csv, parsed_metadata.csv
+
+  real/dec2026/sklearn_only/                             December 2026: scikit-learn re-run on the real data
+    real_data_all_sklearn_only.tar.gz                      Random Forest / XGBoost re-run, Logistic / MLP full-data tasks
+    real_data_all_sklearn_only_pca.tar.gz                  PCA50 variant of the four scikit-learn methods
+
+  simulation/dec2026/no_sklearn/<run>/                   December 2026: simulation, 144 datasets (48 settings x 3 replicates),
+  simulation/dec2026/sklearn_only/<run>/                   Nextflow run folders of the non-scikit-learn and scikit-learn methods
+  survival/oct2026_momix/                                October 2026: survival run (all_langs-result.csv, metrics_summary.csv,
+                                                         execution_trace.txt, parsed_metadata.csv)
+  reference_known_gene_sets/                             known disease-gene sets (NCG, Open Targets, SFARI)
 ```
 
-**Two gene lists are not redistributed** and must be added to `data/raw/known_gene_sets/` under these exact names. `make process` and `make figures` stop at `recall_at_k.R` without them.
+Every location is defined once, in `src/common/paths.R` (R) and `src/common/paths.py` (Python); the scripts use these constants.
 
-| File | Source | Used here |
-|---|---|---|
-| `NCG_cancerdrivers_annotation_supporting_evidence.tsv` | Network of Cancer Genes, <http://network-cancer-genes.org/> | NCG 7.1 |
-| `sfari_autism.csv` | SFARI Gene, <https://gene.sfari.org/database/human-gene/> | Downloaded October 2026 |
 
-A different release changes the known-gene tables. With the files used for the manuscript, `recall_at_k.R` prints `[gene sets] cancer=556, AD=703, DKD=227, autism=1289`. The Hallmark allograft-rejection set comes from `msigdbr`.
+### Raw inputs per processing step
+
+| Step (`src/processing/`) | Raw inputs (`data/raw/`) |
+|---|---|
+| `benchmark/submitted_benchmark_stats.R`, `benchmark/submitted_integration_gain.R` | `real/oct2026/{bulk,multimodal}/{all_langs-result,metrics}.csv` |
+| `cost/process_cost.R` | `real/oct2026/{bulk,multimodal}/{execution_trace.txt,parsed_metadata.csv,all_langs-result.csv}` |
+| `audit/real_audit.py` (then `benchmark/prepare_real_predictions.py` reads the sources it records) | `real/dec2026/sklearn_only/real_data_all_sklearn_only.tar.gz`, `real/oct2026/*/{all_langs-result,all_feature_selection_results}.csv` |
+| `cost/extract_trace_records.R` | `real/dec2026/sklearn_only/real_data_all_sklearn_only.tar.gz` (execution trace) |
+| `cohort/audit_prediction_ids.py` | `real/oct2026/bulk/all_langs-result.csv` |
+| `simulation/metrics_non_sklearn.py` | `simulation/dec2026/no_sklearn/` |
+| `simulation/audit_sklearn_delivery.py`, `simulation/metrics_all.py` | `simulation/dec2026/{no_sklearn,sklearn_only}/` |
+| `simulation/raw_data_receipt.py` | all of `data/raw/` (inventory); `real/dec2026/sklearn_only/*.tar.gz` |
+| `benchmark/real_prediction_stats.R`, `cost/sklearn_trace_cost.py`, `cost/cost_tables.R`, `simulation/mean_sd_by_setting.R`, `pca50/pca50_comparison.R`, `cohort/cohort_sensitivity.R`, `single_cell/single_cell_metrics.R`, `biology/biology_report.R` | none (`data/processed/` only) |
+| `biology/known_genes_bulk.R` | `real/oct2026/{bulk,multimodal}/all_feature_selection_results.csv`, `reference_known_gene_sets/` |
+| `biology/known_genes_single_cell.R` | `real/oct2026/{covid_only,htx_only}/all_feature_selection_results.csv`, `reference_known_gene_sets/` |
+| `biology/stage_feature_weights.py` | `real/oct2026/*/all_feature_selection_results.csv`, `real/dec2026/sklearn_only/real_data_all_sklearn_only.tar.gz` |
+| `biology/known_gene_null.R` | `reference_known_gene_sets/` |
+| `survival/survival_metrics.R` | `survival/oct2026_momix/{all_langs-result,metrics_summary}.csv` |
+
+The repository tracks these small inputs in `assets/`:
+
+| File | Purpose |
+|---|---|
+| `fig1_overview.png` | Fig 1. Artwork; no script. |
+| `fig2_pipeline_map.pdf` | Fig 2. Artwork; no script. |
+| `sc_design_concept.png` | Fig 5A. Artwork. |
 
 ## Run
 
 From the repository root:
 
 ```bash
-make process   # data/raw -> derived tables (data/processed, results): about 2 minutes
-make figures   # derived tables -> figures: about 3 minutes
+bash scripts/run_all.sh            # processing + all figures (about 7 minutes; = make all)
+bash scripts/run_all.sh figures    # figures only, from existing data/processed (about 1 minute; = make figures)
 ```
 
-`make figures` ends by sorting the figures:
+Or run with make:
 
-- `results/manuscript_figures/`: the figures in the manuscript, named by their number in the manuscript (table below).
-- `results/other_figures/`: everything else the scripts write, such as single panels and figures not used in the manuscript.
+```bash
+make all                           # Same as running bash scripts/run_all.sh
+make rebuild                       # Clean existing figures and rebuild all figures
+```
 
-Times are from a Windows laptop. Logs go to `logs/`. Each step stops at the first failing script. Figures and derived tables are not tracked; they are written when you run the chain.
+- Figures go to `results/figures/main/` and `results/figures/supp/`, as PDF plus a 4200-px-wide PNG. The PNGs are rendered from the PDFs by `scripts/pdf_to_png.py`.
 
-`src/biology_validation/run_fig4_null.R` is not part of `make figures`. It computes the permutation null behind Fig 4C and Supplementary Fig. S5 (about 6 minutes on 16 cores) and writes the two tables tracked under `results/biology_validation/tables/`, which `figure4_biology.R` reads. Set `MESSI_NULL_WORK` to keep its cache and `MESSI_NULL_OUT` to write elsewhere.
+## Figures
 
-## Figures and scripts
+| Figure | Output | Script | Main inputs (`data/processed/` unless noted) |
+|---|---|---|---|
+| Fig 1 | `main/Fig1.png` | none (artwork) | `assets/fig1_overview.png` |
+| Fig 2 | `main/Fig2.pdf` | none (artwork) | `assets/fig2_pipeline_map.pdf` |
+| Fig 3 | `main/Fig3.pdf` | `src/fig3_bulk_benchmark/fig3.R` | `real_prediction/benchmark_stats_plot_data.rds`, `real_prediction/tables/integration_gain_tests.csv`, `computational_cost/cost_tree_only.rds` |
+| Fig 4 | `main/Fig4.pdf` | `src/fig4_known_genes/fig4.R` | `biology/tables/{known_gene_discrimination_and_null_12methods,cancer_feature_permutation_summary}.csv`, `biology/ranked_genes.rds`, `real_prediction/tables/pooled_metrics_all.csv`, `single_cell/sc_known_gene_discrimination.csv` |
+| Fig 5 | `main/Fig5.pdf` | `src/fig5_single_cell/fig5.R` | `single_cell/{sc_pooled_metrics,sc_integration_gain,sc_ranks_per_dataset,sc_vs_bulk_rank,...}.csv`, `assets/sc_design_concept.png` |
+| Fig 6 | `main/Fig6.pdf` | `src/fig6_simulation/fig6.R` | `simulation_multiseed/tables/overview_rho_average.csv` |
+| Fig 7 | `main/Fig7.pdf` | `src/fig7_survival/fig7.R` | `survival/survival_plot_data.rds` |
+| S1 | `supp/S1.pdf` | `src/supp/s1.R` | `real_prediction/benchmark_stats_plot_data.rds`, `benchmark_stats/benchmark_stats_plot_data.rds` (row order) |
+| S2 | `supp/S2.pdf` | `src/supp/s2.R` | `real_prediction/` and `benchmark_stats/` `benchmark_stats_plot_data.rds`; writes `results/tables/s2/` |
+| S3 (2 parts) | `supp/S3_1.pdf`, `supp/S3_2.pdf` | `src/supp/s3.R` | `pca50_comparison/tables/{bulk_paired_metrics,bulk_auroc_summary}.csv`, `real_prediction/tables/integration_gain.csv`; writes `results/tables/s3/` |
+| S4 | `supp/S4.pdf` | `src/supp/s4.R` | `cost/cost_plot_data.rds`, `computational_cost/{cost_plot_data,cost_tree_only}.rds`; writes `results/tables/s4/` |
+| S5 | `supp/S5.pdf` | `src/supp/s5.R` | `biology/tables/known_gene_discrimination_and_null_12methods.csv` |
+| S6 | `supp/S6.pdf` | `src/supp/s6.R` | `single_cell/{sc_perf_detail_table,sc_fold_metrics_all_variants}.csv` |
+| S7 (2 parts) | `supp/S7_1.pdf`, `supp/S7_2.pdf` | `src/supp/s7.R` | `simulation_multiseed/tables/mean_sd_by_fixed_setting.csv` |
+| S8 | `supp/S8.pdf` | `src/supp/s8.R` | `survival/survival_plot_data.rds` |
+| S9 | `supp/S9.pdf` | `src/supp/s9.R` | `real_prediction/benchmark_stats_plot_data.rds` (calibration) |
+| S10 | `supp/S10.pdf` | `src/supp/s10.R` | `cohort_sensitivity/{mean_ranks_all_five_sets,dataset_membership}.csv` |
+| S11 | `supp/S11.pdf` | `src/supp/s11.R` | `simulation_multiseed/tables/mean_sd_by_fixed_setting.csv` |
 
-Fig 1, Fig 2 and Fig 5A are BioRender artwork and have no script. Fig 5A is `results/sc_new/sc_design_concept.png`.
 
-| Manuscript figure | File in `results/manuscript_figures/` | Script |
-|---|---|---|
-| Fig 1 | `Fig1_overview` | Artwork: `data_design_figs/Fig1_overview.png` |
-| Fig 2 | `Fig2_architecture` | Artwork: `data_design_figs/Fig2_architecture.png` |
-| Fig 3 | `Fig3_bulk_benchmark` | `src/benchmark_stats/figure3_bulk.R` |
-| Fig 4 | `Fig4_biology_validity` | `src/biology_validation/figure4_biology.R` |
-| Fig 5 | `Fig5_single_cell` | `src/benchmark_stats/figure_sc_main.R`, `figure5_single_cell.R` |
-| Fig 6 | `Fig6_simulation` | `src/simulated_brief/figure6_simulation.R` |
-| Fig 7 | `Fig7_survival` | `src/survival/figure7_survival.R` |
-| Supplementary Fig. S1 | `FigS1_datasets_overview` | `src/benchmark_stats/plot_benchmark_overview.R` |
-| Supplementary Fig. S2 | `FigS2_CD_diagrams` | `src/benchmark_stats/plot_benchmark_stats.R` |
-| Supplementary Fig. S3A | `FigS3A_PCA50_vs_raw` | `src/benchmark_stats/pca50_baseline_comparison.R` |
-| Supplementary Fig. S3B, C | `FigS3BC_single_modality` | `src/benchmark_stats/single_modality_baseline.R` |
-| Supplementary Fig. S4 | `FigS4_bulk_cost` | `src/cost/plot_cost.R` |
-| Supplementary Fig. S5 | `FigS5_known_gene_per_dataset` | `src/biology_validation/figure4_biology.R` |
-| Supplementary Fig. S6 | `FigS6_single_cell_variants` | `src/benchmark_stats/figure_sc_main.R`, `figure5_single_cell.R` |
-| Supplementary Fig. S7A | `FigS7A_sim_prediction` | `src/simulated_brief/figure6_simulation.R` |
-| Supplementary Fig. S7B | `FigS7B_sim_recovery` | `src/simulated_brief/figure6_simulation.R` |
-| Supplementary Fig. S8 | `FigS8_survival_per_dataset` | `src/survival/figure7_survival.R` |
-| Supplementary Fig. S9 | `FigS9_calibration` | `src/benchmark_stats/plot_benchmark_stats.R` |
+## Directories
 
-## Other folders
-
-- `scripts/`: the build scripts called by the Makefile.
-- `src/prep/make_short_paths.sh`: copies raw files with long paths to `data/processed/*_src/`, because R on Windows cannot open paths over 260 characters.
-- `simulated_data_gen_code/`: generator of the 45 simulated datasets (`create_data.R`, `simulation.R`; seed 101) and the MAE and MuData converter (`converter_mae_mudata/`).
-- `src/cleaning_scripts/`, `src/get_dataset_metadata.R`, `src/table1_dataset_description/`, `src/table2_method_description/`: earlier data preparation and table scripts. They are not part of the chain, and some expect input paths that no longer exist.
+- `src/common/`: shared helpers (raw-data locations in `paths.R` / `paths.py`, house theme, method labels, statistics utilities, `save_figure()`).
+- `src/processing/`: processing steps.
+- `src/fig*/`, `src/supp/`: one script per figure.
+- `scripts/`: `run_all.sh`, `pdf_to_png.py`; `Makefile` wraps `run_all.sh`.
+- `assets/`: artwork and small tracked inputs.
+- `data/`, `results/`, `logs/`: not tracked
