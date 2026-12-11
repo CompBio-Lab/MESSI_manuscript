@@ -1,5 +1,9 @@
 # Data: from Zenodo, not tracked
-data/raw/
+# But keep directory structure
+data/raw/**
+!data/raw/**/
+!data/raw/**/.gitkeep
+!data/raw/RUNS.csv
 data/processed/
 
 # Generated
