@@ -117,9 +117,11 @@ leg6 <- wrap_elements(full = cowplot::get_plot_component(
 noleg <- theme(legend.position = "none")
 fig6 <- (pA + noleg) / (pB + noleg) / leg6 + plot_layout(heights = H6)
 save_main(fig6, file.path(MAIN, "Fig6_simulation"), height = sum(H6))
-# ---- single-panel exports (no tag) at their in-figure size ----
-PAN <- here::here("results/final_figures/panels")
-dir.create(PAN, recursive = TRUE, showWarnings = FALSE)
+# ---- single-panel exports (no tag) at their in-figure size; old exports -> _obsolete ----
+PAN <- here::here("results/final_figures/panels"); OBS <- file.path(PAN, "_obsolete")
+dir.create(OBS, recursive = TRUE, showWarnings = FALSE)
+for (f in list.files(PAN, pattern = "^Fig6_(A_prediction|B_recovery|C_strong|legend_methods)", full.names = TRUE))
+  file.rename(f, file.path(OBS, basename(f)))
 save_panel <- function(p, name, h, w = 7) for (ext in c("pdf", "svg"))
   ggsave(file.path(PAN, paste0(name, ".", ext)), p, width = w, height = h, bg = "white",
          device = if (ext == "svg") svglite::svglite else cairo_pdf)
