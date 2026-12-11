@@ -5,7 +5,7 @@
 #
 #
 # Inputs:  data/processed/real_prediction/inputs/merged_predictions.csv  (raw concatenation)
-#          data/processed/data_receipt/pca50_oof_predictions.csv         (PCA50)
+#          data/processed/pca50/pca50_oof_predictions.csv         (PCA50)
 #          data/processed/benchmark_stats/tables/dataset_landscape.csv   (26 bulk datasets)
 #
 # Outputs: data/processed/pca50_comparison/tables/
@@ -19,7 +19,7 @@ out <- here::here("data/processed/pca50_comparison")
 dir.create(file.path(out, "tables"), recursive = TRUE, showWarnings = FALSE)
 wr <- function(d, n) write_csv(d, file.path(out, "tables", paste0(n, ".csv")))
 raw_path <- here::here("data/processed/real_prediction/inputs/merged_predictions.csv")
-pca_path <- here::here("data/processed/data_receipt/pca50_oof_predictions.csv")
+pca_path <- here::here("data/processed/pca50/pca50_oof_predictions.csv")
 bulk <- read_csv(here::here("data/processed/benchmark_stats/tables/dataset_landscape.csv"), show_col_types = FALSE)$dataset
 sc <- c("covid_multiomics", "covid_organ", "htx_cell_views")
 methods <- c("sklearn-Logit-empty", "sklearn-XGBoost-empty", "sklearn-Random_Forest-empty", "sklearn-MLP-empty")
